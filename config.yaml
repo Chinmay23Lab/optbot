@@ -294,9 +294,9 @@ profiles:
     trade_indices: true
     trade_stocks: false
     max_lots: 2
-    max_debit_per_lot: 12000
+    max_debit_per_lot: 15000     # 1 Dec: was 12000; with the 10k risk cap it blocked 103 NIFTY/SENSEX entries on 30 Nov
     max_risk_per_trade: 5000
-    stop_pct: 0.50               # safety stop on the option price; the index stop normally exits first
+    stop_pct: 0.35               # safety stop (1 Dec: was 0.50; keeps the worst case at ₹5k while a ₹14k NIFTY lot fits) on the option price; the index stop normally exits first
     exit_mode: trail
     target_pct_of_max_profit: null
     trail_trigger_pct: 5.0       # option-price trailing off: exits follow the index levels
