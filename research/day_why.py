@@ -32,3 +32,15 @@ if lp.exists():
     for l in lines[:80]:
         print("  " + l[11:260])
     print(f"  ... {len(lines)} lines")
+
+print("\nCLOSED THIS DAY (any entry day)")
+for r in db.execute("SELECT profile, idx, direction, day, entry_time, exit_time, pnl, exit_reason FROM trades "
+                    "WHERE substr(exit_time,1,10)=? ORDER BY exit_time", (day,)):
+    print(" ", r)
+print("\nOPEN NOW")
+for r in db.execute("SELECT profile, idx, direction, day, entry_time FROM trades WHERE exit_time IS NULL"):
+    print(" ", r)
+print("\nTOTALS BY ACCOUNT SINCE 2026-11-17 (closed trades)")
+for r in db.execute("SELECT profile, COUNT(*), SUM(pnl>0), ROUND(SUM(pnl)), ROUND(MIN(pnl)), ROUND(MAX(pnl)) FROM trades "
+                    "WHERE exit_time IS NOT NULL AND day>='2026-11-17' GROUP BY profile ORDER BY SUM(pnl) DESC"):
+    print("  {:14s} trades {:3d}  winners {:3d}  net ₹{:>8}  worst {:>7}  best {:>7}".format(*r))
