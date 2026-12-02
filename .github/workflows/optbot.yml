@@ -72,7 +72,16 @@ jobs:
             # decide by the current time: before 11:00 IST it's the morning part
             if [ "$(TZ=Asia/Kolkata date +%H%M)" -lt 1100 ]; then MODE=morning; else MODE=afternoon; fi
           fi
-          case "$MODE" in check|morning|afternoon) ;; *) echo "bad mode"; exit 1;; esac
+          # Late GitHub starts (or a hand-over fired at night) must not run a session outside market hours:
+          # an early "afternoon" run used to sit waiting from ~06:00 and hit the 340-minute job limit at ~12:00.
+          NOW=$(TZ=Asia/Kolkata date +%H%M)
+          if [ "$MODE" != "check" ]; then
+            if [ "$NOW" -lt 700 ] || [ "$NOW" -ge 1530 ]; then MODE=skip
+            elif [ "$NOW" -lt 1100 ]; then MODE=morning
+            else MODE=afternoon; fi
+          fi
+          echo "time $NOW IST -> mode $MODE"
+          case "$MODE" in check|morning|afternoon|skip) ;; *) echo "bad mode"; exit 1;; esac
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
 
       - name: Self-test
@@ -107,6 +116,8 @@ jobs:
           REPO: ${{ github.repository }}
           SELF: ${{ github.run_id }}
         run: |
+          NOW=$(TZ=Asia/Kolkata date +%H%M)
+          if [ "$NOW" -lt 1100 ] || [ "$NOW" -ge 1500 ]; then echo "not after a real morning session ($NOW IST), no hand-over"; exit 0; fi
           busy=$(gh api "repos/$REPO/actions/runs?status=queued" --jq "[.workflow_runs[] | select(.id != $SELF and .name == \"optbot paper trading\")] | length")
           if [ "$busy" != "0" ]; then echo "a run is already queued"; exit 0; fi
           gh api -X POST "repos/$REPO/actions/workflows/optbot.yml/dispatches" -f ref=main -f 'inputs[mode]=afternoon'
