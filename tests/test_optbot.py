@@ -464,7 +464,6 @@ def test_scalper_exits_on_option_price_and_time():
     assert ex(None, pos, 89, now).startswith("stop")
     assert ex(None, pos, 105, now) is None
     assert ex(None, pos, 105, now.replace(minute=15)).startswith("time stop")
-    assert profile("scalper").entry_signal == "scalper"
 
 
 def test_tip_tracker_entry_targets_and_closing_stop():
@@ -592,3 +591,31 @@ def test_adaptive_trend_day_signal_and_jumpy_skip():
     hits = [s for s in sigs if s[0]]
     assert hits and hits[0][0] == 1 and "trend day" in hits[0][1]
     assert hits[0][2] < bars[last_day[0]].c < hits[0][3] or hits[0][3] > hits[0][2]
+
+
+def test_early_move_rule_and_trailing_stop():
+    from datetime import timedelta as td
+    from types import SimpleNamespace
+    from optbot.adaptive import Adaptive
+    from optbot.engine import Engine
+    from optbot.sniper_rules import Bar
+    bars, p = [], 25000.0
+    for day in range(3):
+        t = datetime(2026, 11, 26 + day, 9, 15)
+        for j in range(25):
+            o = p
+            p += (-60 if day == 2 and j >= 2 else 5)
+            bars.append(Bar(t + td(minutes=15 * j), o, max(o, p) + 5, min(o, p) - 5, p))
+    ad = Adaptive(bars, ("early",))
+    first = [ad.signal(i) for i in range(50, 75)]
+    hits = [s for s in first if s[0]]
+    assert len(hits) == 1 and hits[0][0] == -1 and "below" in hits[0][1]   # one short, in the live direction
+    assert profile("early_move").adaptive["modes"] == ["early"]
+    # trailing stop follows a falling index for a short and exits on the bounce
+    meta = {"u_entry": 100.0, "u_sl": 110.0, "u_tp1": -1e6, "u_tp2": -1e6, "u_tp3": -1e6, "u_trail": 10.0, "u_best": 100.0}
+    spots = iter([90.0, 80.0, 91.0])
+    eng = SimpleNamespace(data=SimpleNamespace(index_ltp=lambda name: next(spots)), notify=SimpleNamespace(send=lambda *a: None))
+    pos = SimpleNamespace(meta=meta, index="NIFTY", direction="short")
+    assert Engine._underlying_exit(eng, None, pos) is None and meta["u_sl"] == 100.0
+    assert Engine._underlying_exit(eng, None, pos) is None and meta["u_sl"] == 90.0
+    assert Engine._underlying_exit(eng, None, pos).startswith("trailing stop 90.0 hit")

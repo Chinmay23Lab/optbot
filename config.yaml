@@ -248,38 +248,38 @@ profiles:
     max_capital_in_use_pct: 0.90
     min_days_to_expiry: 2
 
-  scalper:
-    # Chinmay, 19 Nov: quick buy-only trades of about ₹10k, booked at a fixed % gain on the option within minutes,
-    # up to 5 a day. Entry: a 5/15-minute trigger in the direction of the 1-hour trend. Exits on the option price:
-    # +tp_pct target, -sl_pct stop, or a time stop. Settings from research/scalper_study.py (see the comment below).
+  early_move:
+    # 2 Dec 2026 (Chinmay: "work with the live move, not the past"; SENSEX fell ~1,100 pts and every short was
+    # blocked by the trend filter). Replaces the scalper, which lost in all 108 tested settings and -₹2,532 live.
+    # Rule: first 15-minute close beyond the 9:15-9:45 range, between 9:45 and 11:00, NO trend filter, one trade a
+    # day per index; stop = other side of that range (max 1.5 ATR), then a stop trailing 1.5 ATR behind the best
+    # index price, no fixed target. research/bigmove_study.py (variant E): +₹65/trade last year (n=633),
+    # +₹179 the 2 years before (n=1199). Paper test.
     capital: 20000
     style: buy
-    entry_signal: scalper
-    # 19 Nov backtest (research/scalper_study.py, 3 years): every one of 108 settings lost, about -₹70 to -₹95 per trade
-    # (roughly the charges). Least bad: indices, 15m pullback-break, +15% / -15%, 10 min. Runs on paper only to
-    # measure it live, as Chinmay asked; not expected to make money.
-    scalper: {tf: 15, trigger: pb, tp_pct: 0.15, sl_pct: 0.15, time_min: 10, budget: 10000}
+    entry_signal: adaptive
+    adaptive: {modes: [early], trail: true}
     trade_indices: true
     trade_stocks: false
-    max_lots: 10
+    max_lots: 2
     max_debit_per_lot: 15000
     max_risk_per_trade: 5000
-    stop_pct: 0.30               # safety only; the scalper's own -sl_pct stop normally exits first
+    stop_pct: 0.35               # safety stop on the option price; the index stop normally exits first
     exit_mode: trail
     target_pct_of_max_profit: null
-    trail_trigger_pct: 5.0       # option-price trailing off: the scalper's own exits apply
+    trail_trigger_pct: 5.0       # option-price trailing off: exits follow the index levels
     trail_giveback_pct: 0.30
-    daily_profit_target: 6000
-    daily_profit_lock_pct: 0.80
-    continue_after_target: false # stop for the day at +₹6k
-    daily_loss_cap: 3000
-    max_losing_trades_per_day: 2 # stop after 2 losers
-    weekly_loss_cap: 8000
-    account_floor: 12000
-    max_open_positions: 1
+    daily_profit_target: 5000
+    daily_profit_lock_pct: 0.60
+    continue_after_target: true
+    daily_loss_cap: 2500
+    max_losing_trades_per_day: 2
+    weekly_loss_cap: 5000
+    account_floor: 15000
+    max_open_positions: 2
     max_trades_per_day: 5
-    max_capital_in_use_pct: 0.75
-    min_days_to_expiry: 1
+    max_capital_in_use_pct: 0.80
+    min_days_to_expiry: 2
 
   adaptive:
     # 27 Nov, Chinmay: "don't stick to one rule; read the day". Classes each day on the 15-minute chart after the
@@ -290,7 +290,9 @@ profiles:
     capital: 20000
     style: buy
     entry_signal: adaptive
-    adaptive: {modes: [trend]}
+    # 2 Dec: big-move study (research/bigmove_study.py, variant D): trading 'jumpy' days too and a trailing stop
+    # instead of the fixed 2x target: +₹195/trade last year, +₹178 before (was +₹164 / +₹1).
+    adaptive: {modes: [trend], trade_jumpy: true, trail: true}
     trade_indices: true
     trade_stocks: false
     max_lots: 2
@@ -320,7 +322,7 @@ profiles:
     capital: 20000
     style: buy
     signal_source: combined
-    follow: [conservative, target_5k, swing, option_buyer, sniper, scalper, tradingview]
+    follow: [conservative, target_5k, swing, option_buyer, sniper, adaptive, early_move, tradingview]
     trade_indices: true
     trade_stocks: false          # 20 Nov (Chinmay): stick to indices
     follow_lookback: 10

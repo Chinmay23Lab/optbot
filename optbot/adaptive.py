@@ -22,6 +22,8 @@ TREND_TP_X = 2.0
 RANGE_EDGE = 0.20         # "near the edge" = within this share of the first-hour range
 RANGE_MIN_RR = 1.0
 JUMPY_X = 2.0
+EARLY_OR_END = time(9, 45)
+EARLY_LAST = time(11, 0)
 CANDLES = ("engulfing", "pin bar", "strong close")
 
 
@@ -38,8 +40,9 @@ def _days(bars: list[Bar]) -> list[tuple[int, int]]:
 class Adaptive:
     """Precomputes indicators on a list of completed 15-minute bars; signal(i) looks at bar i and earlier only."""
 
-    def __init__(self, b15: list[Bar], modes=("trend", "range")):
+    def __init__(self, b15: list[Bar], modes=("trend", "range"), jumpy: bool = True):
         self.b, self.modes = b15, set(modes)
+        self.jumpy_x = JUMPY_X if jumpy else float("inf")   # 2 Dec: jumpy=False trades big-range days too
         c = [x.c for x in b15]
         self.a = atr(b15)
         self.e9, self.e21 = ema(c, 9), ema(c, 21)
@@ -60,7 +63,7 @@ class Adaptive:
         if ib is None:
             return "unknown"
         prev = [h - lo for h, lo in (x for x in self.ib[max(0, k - 10):k] if x)]
-        if len(prev) >= 5 and (ib[0] - ib[1]) > JUMPY_X * (sum(prev) / len(prev)):
+        if len(prev) >= 5 and (ib[0] - ib[1]) > self.jumpy_x * (sum(prev) / len(prev)):
             return "jumpy"
         s = self.days[k][0]
         a = self.a[i] or 1e-9
@@ -74,6 +77,8 @@ class Adaptive:
         """(direction, reason, stop price, target price) for an entry at bar i's close; direction 0 = none."""
         b = self.b[i]
         done = (b.ts + timedelta(minutes=15)).time()
+        if "early" in self.modes:
+            return self.early(i)
         if not (FIRST_HOUR_END < done <= LAST_ENTRY) or i < 30:
             return 0, "outside entry window", 0, 0
         k = self.day_of[i]
@@ -111,3 +116,27 @@ class Adaptive:
                             stop, mid
             return 0, "range day: no candle at the edge", 0, 0
         return 0, f"{kind} day", 0, 0
+
+    def early(self, i: int) -> tuple[int, str, float, float]:
+        """2 Dec 2026 ("follow today's live move"): first 15m close beyond the 9:15-9:45 range, 9:45-11:00,
+        no trend filter, one trade a day. Stop = other side of that range, at most 1.5 ATR; no target (trail).
+        research/bigmove_study.py variant E: +₹65/trade last year, +₹179 the 2 years before."""
+        b = self.b[i]
+        done = (b.ts + timedelta(minutes=15)).time()
+        if not (EARLY_OR_END < done <= EARLY_LAST) or i < 30:
+            return 0, "outside early window (9:45-11:00)", 0, 0
+        k = self.day_of[i]
+        if self.taken.get((k, "early")):
+            return 0, "early trade already taken today", 0, 0
+        s = self.days[k][0]
+        orb = [x for x in self.b[s:i] if (x.ts + timedelta(minutes=15)).time() <= EARLY_OR_END]
+        if len(orb) < 2:
+            return 0, "opening 30 minutes incomplete", 0, 0
+        hi, lo = max(x.h for x in orb), min(x.l for x in orb)
+        d = 1 if b.c > hi else -1 if b.c < lo else 0
+        if not d:
+            return 0, "still inside the 9:15-9:45 range", 0, 0
+        self.taken[(k, "early")] = i
+        cap = TREND_SL_ATR * (self.a[i] or 0)
+        stop = max(lo, b.c - cap) if d == 1 else min(hi, b.c + cap)
+        return d, f"early move: close {'above' if d == 1 else 'below'} the 9:15-9:45 range", stop, 0.0

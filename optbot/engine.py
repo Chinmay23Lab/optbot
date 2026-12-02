@@ -654,7 +654,9 @@ class Engine:
         from .adaptive import Adaptive
         from .sniper_rules import Bar, resample
         from .strategy import Signal
-        modes = tuple((b.profile.adaptive or {}).get("modes", ["trend"]))
+        acfg = b.profile.adaptive or {}
+        modes = tuple(acfg.get("modes", ["trend"]))
+        trail = bool(acfg.get("trail", False))
         mins = (now.hour * 60 + now.minute) - (9 * 60 + 15)
         if mins < 15 or mins % 15 >= 5:   # only in the 5 minutes after a 15-minute bar closes
             return
@@ -682,7 +684,7 @@ class Engine:
                 if len(bt) < 40 or naive_now - (bt[-1].ts + timedelta(minutes=15)) > timedelta(minutes=10):
                     self._note(b.profile.name, name, "no-signal", "no new 15m bar yet")
                     continue
-                cache[slot] = (Adaptive(bt, modes).signal(len(bt) - 1), bt[-1].c)
+                cache[slot] = (Adaptive(bt, modes, jumpy=not acfg.get("trade_jumpy", False)).signal(len(bt) - 1), bt[-1].c)
             (direction, why, stop, tgt), close = cache[slot]
             if not direction:
                 self._note(b.profile.name, name, "no-signal", why)
@@ -690,10 +692,17 @@ class Engine:
             spot = self.data.index_ltp(name)
             if not spot:
                 continue
-            risk, reward = abs(close - stop), abs(tgt - close)
-            tp = round(spot + direction * reward, 2)
-            levels = {"u_entry": round(spot, 2), "u_sl": round(spot - direction * risk, 2), "u_tp1": tp,
-                      "u_tp2": tp, "u_tp3": tp, "u_exit_mode": "tp1"}
+            risk = abs(close - stop)
+            if trail or not tgt:
+                # 2 Dec: no fixed target; the stop trails 1.5 ATR (= the starting risk) behind the best index price
+                far = round(spot + direction * 1000 * risk, 2)
+                levels = {"u_entry": round(spot, 2), "u_sl": round(spot - direction * risk, 2), "u_tp1": far,
+                          "u_tp2": far, "u_tp3": far, "u_exit_mode": "tp1", "u_trail": round(risk, 2),
+                          "u_best": round(spot, 2)}
+            else:
+                tp = round(spot + direction * abs(tgt - close), 2)
+                levels = {"u_entry": round(spot, 2), "u_sl": round(spot - direction * risk, 2), "u_tp1": tp,
+                          "u_tp2": tp, "u_tp3": tp, "u_exit_mode": "tp1"}
             sig = Signal(name, "long" if direction == 1 else "short", 0.0, why, None, None)
             self._enter_single(b, sig, now, d, scfg, levels)
 
@@ -716,7 +725,16 @@ class Engine:
             return None
         up = p.direction == "long"
         beyond = (lambda lvl: spot >= lvl) if up else (lambda lvl: spot <= lvl)
+        if m.get("u_trail"):
+            best = max(m.get("u_best", spot), spot) if up else min(m.get("u_best", spot), spot)
+            m["u_best"] = round(best, 2)
+            new_sl = round(best - m["u_trail"], 2) if up else round(best + m["u_trail"], 2)
+            if (new_sl > m["u_sl"]) if up else (new_sl < m["u_sl"]):
+                m["u_sl"] = new_sl
+                m["trailed"] = True
         if (spot <= m["u_sl"]) if up else (spot >= m["u_sl"]):
+            if m.get("trailed"):
+                return f"trailing stop {m['u_sl']} hit ({p.index} at {spot:.1f}, best {m['u_best']})"
             return f"{'breakeven stop' if m.get('tp1_hit') else 'stop-loss'} level {m['u_sl']} hit ({p.index} at {spot:.1f})"
         if not m.get("tp1_hit") and beyond(m["u_tp1"]):
             if m.get("u_exit_mode") == "tp1":
