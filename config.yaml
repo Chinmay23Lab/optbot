@@ -82,7 +82,7 @@ profiles:
     weekly_loss_cap: 2000
     account_floor: 15000
     max_open_positions: 1
-    max_trades_per_day: 2
+    max_trades_per_day: 0        # 7 Dec: paused by Chinmay (losing account); open trades still run to their stops
 
   target_5k:
     # Chinmay's goal: aim for ₹5k+/day, let winners run on a trailing stop, no fixed profit cap.
@@ -105,7 +105,7 @@ profiles:
     weekly_loss_cap: 4000
     account_floor: 15000
     max_open_positions: 2
-    max_trades_per_day: 4
+    max_trades_per_day: 0        # 7 Dec: paused by Chinmay (losing account); open trades still run to their stops
     max_capital_in_use_pct: 0.80
 
   swing:
@@ -170,7 +170,7 @@ profiles:
     weekly_loss_cap: 5000
     account_floor: 15000
     max_open_positions: 3
-    max_trades_per_day: 10  # 20 Nov: Chinmay: keep taking good trades while they work
+    max_trades_per_day: 0        # 7 Dec: paused by Chinmay (losing account); open trades still run to their stops
     max_capital_in_use_pct: 0.80
     min_days_to_expiry: 2        # avoid options in their last day or two, when decay is fastest
 
@@ -244,7 +244,7 @@ profiles:
     weekly_loss_cap: 6000
     account_floor: 12000
     max_open_positions: 3
-    max_trades_per_day: 6
+    max_trades_per_day: 0        # 7 Dec: paused by Chinmay (losing account); open trades still run to their stops
     max_capital_in_use_pct: 0.90
     min_days_to_expiry: 2
 
@@ -311,7 +311,7 @@ profiles:
     weekly_loss_cap: 5000
     account_floor: 15000
     max_open_positions: 2
-    max_trades_per_day: 6
+    max_trades_per_day: 0        # 7 Dec: paused by Chinmay (losing account); open trades still run to their stops
     max_capital_in_use_pct: 0.80
     min_days_to_expiry: 2
 
@@ -342,7 +342,7 @@ profiles:
     weekly_loss_cap: 4000
     account_floor: 15000
     max_open_positions: 2
-    max_trades_per_day: 8
+    max_trades_per_day: 0        # 7 Dec: paused by Chinmay (losing account); open trades still run to their stops
     max_capital_in_use_pct: 0.95
 
   tradingview:

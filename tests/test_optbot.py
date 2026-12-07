@@ -544,7 +544,9 @@ def test_combined_account_copies_and_follows_exits(tmp_path):
     from optbot.notify import Notifier
     from optbot.sim import SimMarket, synthetic_rows
     p = tmp_path / "config.yaml"
-    p.write_text(yaml.safe_dump(dict(CFG)))
+    raw = yaml.safe_load(yaml.safe_dump(dict(CFG)))
+    raw["profiles"]["combined"]["max_trades_per_day"] = 10  # combined is paused in live config since 7 Dec
+    p.write_text(yaml.safe_dump(raw))
     cfg = load_config(p)
     d = date(2026, 11, 18)
     clock = SimClock(datetime(2026, 11, 18, 10, 30, tzinfo=IST))
