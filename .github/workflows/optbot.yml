@@ -108,7 +108,7 @@ jobs:
           key: optbot-state-${{ github.run_id }}
 
       # GitHub's timers are unreliable, so the morning run starts the afternoon run itself
-      # (unless one is already queued or running). It waits in the queue until the morning run ends.
+      # It waits in the queue until the morning run ends.
       - name: Hand over to the afternoon run
         if: always() && steps.mode.outputs.mode == 'morning'
         env:
@@ -118,8 +118,8 @@ jobs:
         run: |
           NOW=$(TZ=Asia/Kolkata date +%H%M)
           if [ "$NOW" -lt 1100 ] || [ "$NOW" -ge 1500 ]; then echo "not after a real morning session ($NOW IST), no hand-over"; exit 0; fi
-          busy=$(gh api "repos/$REPO/actions/runs?status=queued" --jq "[.workflow_runs[] | select(.id != $SELF and .name == \"optbot paper trading\")] | length")
-          if [ "$busy" != "0" ]; then echo "a run is already queued"; exit 0; fi
+          # Always dispatch: the old "already queued" check saw a phantom queued run on 8-10 Dec and skipped,
+          # so no afternoon session ran. A new dispatch only replaces a pending run in the concurrency group.
           gh api -X POST "repos/$REPO/actions/workflows/optbot.yml/dispatches" -f ref=main -f 'inputs[mode]=afternoon'
           echo "afternoon run requested"
 
