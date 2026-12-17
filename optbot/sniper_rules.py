@@ -222,17 +222,23 @@ def make_signals(b15, b30, b60, h1: int = 30, h2: int = 60, base: int = 15, extr
         out["G D + confirming candle (current rule)"] = lambda i: (d if (d := D(i)) and candle(i, d) else 0)
         return out
 
-    def breakout(i):
-        if i < 21:
+    def breakout(i, n=20):
+        if i < n + 1:
             return 0
-        hi, lo = max(x.h for x in b15[i - 20:i]), min(x.l for x in b15[i - 20:i])
+        hi, lo = max(x.h for x in b15[i - n:i]), min(x.l for x in b15[i - n:i])
         return 1 if b15[i].c > hi else (-1 if b15[i].c < lo else 0)
 
-    def brk_near(i, d):   # same as patterns.chart_patterns "range breakout (20 bars)", on this bar or the one before
-        return breakout(i) == d or breakout(i - 1) == d
+    def brk_near(i, d, n=20):   # same as patterns.chart_patterns "range breakout (20 bars)", on this bar or the one before
+        return breakout(i, n) == d or breakout(i - 1, n) == d
+
+    def rule_n(n):   # 17 Dec (Chinmay: "why not 10 candles?"): rule R with a shorter breakout window
+        return lambda i: (d if (d := D(i)) and brk_near(i, d, n) else 0)
 
     return {
         "R D + 20-bar range breakout": lambda i: (d if (d := D(i)) and brk_near(i, d) else 0),
+        "P15 D + 15-bar range breakout": rule_n(15),
+        "P10 D + 10-bar range breakout": rule_n(10),
+        "P5 D + 5-bar range breakout": rule_n(5),
         "G D + confirming candle": lambda i: (d if (d := D(i)) and candle(i, d) else 0),
         "H E + confirming candle": lambda i: (d if (d := E(i)) and candle(i, d) else 0),
         "I F + confirming candle": lambda i: (d if (d := F(i)) and candle(i, d) else 0),
